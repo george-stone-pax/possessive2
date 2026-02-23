@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Possessive Case - Tinder Style</title>
+    <!-- Tailwind CSS для быстрой и красивой стилизации -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;800;900&display=swap');
+        
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #1a1a2e; /* Темный фон вне игры */
+            font-family: 'Nunito', sans-serif;
+            overflow: hidden; /* Отключаем скролл страницы */
+            touch-action: none; /* Запрещаем зум и свайпы страницы на мобильных */
+        }
+
+        /* Центрирующий враппер для полноэкранного режима */
+        #fullscreen-wrapper {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 100vw;
+            height: 100vh;
+            background-color: #1a1a2e;
+        }
+
+        /* Контейнер игры с фиксированным разрешением для идеального масштабирования */
+        #app-scaler {
+            width: 800px;
+            height: 600px;
+            background: linear-gradient(135deg, #a8edea 0%, #fed6e3 100%);
+            position: relative;
+            transform-origin: center center;
+            border-radius: 20px;
+            box-shadow: 0 0 40px rgba(0,0,0,0.5);
+            overflow: hidden;
+        }
+
+        /* Анимации и карточки */
+        .card-stack {
+            position: relative;
+            width: 320px;
+            height: 420px;
+            margin: 0 auto;
+            top: 60px;
+            perspective: 1000px;
+        }
+
+        .swipe-card {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 10px 20px rgba(0,0,0,0.15);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            cursor: grab;
+            user-select: none;
+            transition: transform 0.3s ease-out; /* Плавный возврат */
+            will-change: transform;
+            border: 4px solid white;
+        }
+
+        .swipe-card:active {
+            cursor: grabbing;
+        }
+
+        .swipe-card.dragging {
+            transition: none; /* Отключаем транзишен при перетаскивании */
+        }
+
+        .card-emoji {
+            font-size: 80px;
+            margin-bottom: 20px;
+            pointer-events: none;
+        }
+
+        .card-text {
+            font-size: 28px;
+            font-weight: 800;
+            color: #2d3748;
+            pointer-events: none;
+        }
+
+        .card-translation {
+            font-size: 18px;
+            color: #718096;
+            margin-top: 10px;
+            pointer-events: none;
+        }
+
+        .stamp {
+            position: absolute;
+            top: 40px;
+            font-size: 40px;
+            font-weight: 900;
+            text-transform: uppercase;
+            padding: 5px 15px;
+            border-radius: 10px;
+            opacity: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        .stamp-correct {
+            color: #4ade80;
+            border: 4px solid #4ade80;
+            transform: rotate(-20deg);
+            right: 20px;
+        }
+
+        .stamp-wrong {
+            color: #f87171;
+            border: 4px solid #f87171;
+            transform: rotate(20deg);
+            left: 20px;
+        }
+
+        /* UI элементы поверх игры */
+        .ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 50;
+        }
+        
+        .ui-layer > * {
+            pointer-events: auto;
+        }
+
+        .modal-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.6);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            backdrop-filter: blur(4px);
+        }
+
+        .hidden { display: none !important; }
+
+        /* Кастомный ползунок звука */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100px;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 16px; width: 16px;
+            border-radius: 50%;
+            background: #4ade80;
+            cursor: pointer;
+            margin-top: -6px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 6px;
+            cursor: pointer;
+            background: rgba(255,255,255,0.5);
+            border-radius: 3px;
+        }
+
+        /* Инструкция анимация */
+        @keyframes pulse-swipe {
+            0% { transform: translateX(0); }
+            50% { transform: translateX(30px); }
+            100% { transform: translateX(0); }
+        }
+        .anim-swipe {
+            animation: pulse-swipe 2s infinite ease-in-out;
+        }
+
+        .swipe-indicators {
+            position: absolute;
+            top: 50%;
+            width: 100%;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 40px;
+            transform: translateY(-50%);
+            z-index: 5;
+            pointer-events: none;
+        }
+
+        .swipe-btn {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 40px;
+            background: white;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.2);
+            opacity: 0.8;
+        }
+
+    </style>
+</head>
+<body>
+
+<!-- Скрипт защиты (Stepik) -->
+<script>
+(function() {
+    const allowedDomains = ['stepik.org', 'welcome.stepik.org', 'localhost', '127.0.0.1'];
+    const referrer = document.referrer;
+    const isLocal = window.location.hostname === 'localhost' || 
+                    window.location.hostname === '127.0.0.1' || 
+                    window.location.protocol === 'file:' || 
+                    referrer === '';
+                    
+    const isInsideStepik = allowedDomains.some(domain => referrer.includes(domain));
+    
+    if (!isInsideStepik && !isLocal) {
+        document.body.innerHTML = `
+            <div style="background:#000; color:#fff; height:100vh; display:flex;
+                        flex-direction:column; align-items:center; justify-content:center;
+                        font-family:sans-serif; text-align:center; padding:20px;">
+                <h1 style="font-size: 40px; margin-bottom: 20px;">⛔️ Доступ ограничен</h1>
+                <p style="font-size: 20px; line-height: 1.5;">Эта игра — часть платного курса. <br>
+                Пожалуйста, вернитесь к обучению на Stepik.</p>
+                <a href="https://stepik.org" style="margin-top:20px; padding: 10px 20px; background:#4ade80; color:#000; text-decoration:none; border-radius:10px; font-weight:bold;">Перейти к курсу</a>
+            </div>`;
+        window.stop();
+    }
+})();
+</script>
+
+<!-- Аудио (ссылки из GitHub Pages) -->
+<!-- СЮДА ВСТАВЛЯТЬ ССЫЛКИ НА ЗВУКИ ИЗ GITHUB PAGES -->
+<audio id="audio-bgm" loop>
+    <source src="https://george-stone-pax.github.io/gamesnew/My_music1.mp3" type="audio/mpeg">
+</audio>
+<audio id="audio-right">
+    <source src="https://george-stone-pax.github.io/my-game-assets/rightanswer-95219.mp3" type="audio/mpeg">
+</audio>
+<audio id="audio-wrong">
+    <source src="https://george-stone-pax.github.io/my-game-assets/dodgeball.mp3" type="audio/mpeg">
+</audio>
+
+<div id="fullscreen-wrapper">
+    <!-- Игровой контейнер (он будет масштабироваться JS-скриптом) -->
+    <div id="app-scaler">
+
+        <!-- ВЕРХНЯЯ ПАНЕЛЬ UI -->
+        <div class="ui-layer">
+            <div id="vol-container" class="absolute top-4 left-4 flex items-center space-x-2 bg-black/30 backdrop-blur-sm p-2 rounded-full text-white">
+                <span class="text-xl">🔊</span>
+                <input type="range" id="volume-slider" min="0" max="1" step="0.1" value="0.5">
+            </div>
+            <div id="top-right-controls" class="absolute top-4 right-4 flex space-x-2 text-white">
+                <div class="bg-black/30 px-4 py-2 rounded-full font-bold">
+                    Счет: <span id="score-display">0</span>/20
+                </div>
+                <button id="btn-fullscreen" class="bg-blue-500 hover:bg-blue-600 px-4 py-2 rounded-full font-bold text-white transition-transform hover:scale-105 shadow-lg">
+                    ⛶ На весь экран
+                </button>
+            </div>
+        </div>
+
+        <!-- ГЛАВНОЕ МЕНЮ -->
+        <div id="main-menu" class="absolute inset-0 flex flex-col items-center justify-center bg-[url('https://images.unsplash.com/photo-1503676260728-1c00da094a0b?q=80&w=800&auto=format&fit=crop')] bg-cover bg-center z-40">
+            <div class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+            <div class="relative z-10 flex flex-col items-center">
+                <h1 id="main-title" class="text-5xl font-black text-white mb-2 text-center drop-shadow-lg">Possessive Case</h1>
+                <p id="main-subtitle" class="text-xl text-green-300 font-bold mb-8 drop-shadow-md">Swipe Game! ➡️💚 ⬅️💔</p>
+                
+                <button id="btn-theory" class="bg-yellow-400 hover:bg-yellow-500 text-yellow-900 text-2xl font-bold py-4 px-10 rounded-2xl shadow-xl transition-transform hover:scale-105 mb-4 border-4 border-yellow-200">
+                    📖 Теория
+                </button>
+                
+                <button id="btn-start" class="bg-gray-400 text-gray-200 cursor-not-allowed text-2xl font-bold py-4 px-10 rounded-2xl shadow-xl border-4 border-gray-300 flex items-center gap-2 transition-all">
+                    🔒 Начать игру
+                </button>
+                <p id="start-hint" class="text-white mt-2 text-sm opacity-80">Сначала изучи теорию!</p>
+            </div>
+        </div>
+
+        <!-- ОКНО ТЕОРИИ -->
+        <div id="theory-modal" class="modal-overlay hidden">
+            <div class="bg-white p-8 rounded-3xl w-10/12 max-h-[80%] overflow-y-auto shadow-2xl relative">
+                <h2 class="text-3xl font-black text-blue-600 mb-4 border-b-2 border-blue-100 pb-2">📖 Теория: Possessive Case</h2>
+                <div class="text-gray-700 text-lg space-y-4">
+                    <p>Притяжательный падеж (Possessive Case) показывает <b>кому что-то принадлежит</b>.</p>
+                    
+                    <div class="bg-green-50 p-4 rounded-xl border-l-4 border-green-400">
+                        <p class="font-bold text-green-700">1. Если хозяин ОДИН (ед. число):</p>
+                        <p>Мы добавляем апостроф и букву s <b>('s)</b></p>
+                        <p class="text-xl mt-2">👦 Boy ➔ The boy<b>'s</b> dog <span class="text-sm text-gray-500">(собака мальчика)</span></p>
+                    </div>
+
+                    <div class="bg-blue-50 p-4 rounded-xl border-l-4 border-blue-400">
+                        <p class="font-bold text-blue-700">2. Если хозяев МНОГО и слово кончается на -s:</p>
+                        <p>Мы добавляем <b>ТОЛЬКО апостроф (')</b>, чтобы не шипеть как змейки!</p>
+                        <p class="text-xl mt-2">🐈 Cats ➔ The cats<b>'</b> paws <span class="text-sm text-gray-500">(лапы котов)</span></p>
+                    </div>
+                    
+                    <p class="font-bold mt-4 text-center text-xl text-purple-600">В игре смахивай ПРАВИЛЬНЫЕ фразы ВПРАВО ➡️, а ОШИБКИ ВЛЕВО ⬅️!</p>
+                </div>
+                <button id="btn-close-theory" class="mt-6 w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 rounded-xl transition-colors text-xl">
+                    Я всё понял!
+                </button>
+            </div>
+        </div>
+
+        <!-- ИГРОВОЙ ЭКРАН -->
+        <div id="game-screen" class="absolute inset-0 z-10 hidden flex flex-col items-center justify-center">
+            
+            <button id="btn-instructions" class="absolute top-20 left-4 bg-white/80 hover:bg-white px-4 py-2 rounded-xl shadow font-bold text-blue-600 z-50">
+                ❓ Как играть
+            </button>
+
+            <!-- Подсказки на фоне -->
+            <div id="swipe-indicators-container" class="swipe-indicators">
+                <div class="swipe-btn text-red-500 border-4 border-red-500">❌</div>
+                <div class="swipe-btn text-green-500 border-4 border-green-500">✅</div>
+            </div>
+
+            <!-- Контейнер для карточек -->
+            <div id="card-stack" class="card-stack">
+                <!-- Карточки будут добавлены сюда через JS -->
+            </div>
+
+            <div id="swipe-hint-text" class="mt-10 font-bold text-gray-600 text-lg text-center bg-white/50 px-6 py-2 rounded-full backdrop-blur-md">
+                ⬅️ Ошибка (Свайп влево) &nbsp;|&nbsp; Правильно (Свайп вправо) ➡️
+            </div>
+        </div>
+
+        <!-- ОКНО ИНСТРУКЦИИ -->
+        <div id="instructions-modal" class="modal-overlay hidden z-50">
+            <div class="bg-white p-8 rounded-3xl w-8/12 text-center shadow-2xl">
+                <h2 class="text-3xl font-black text-blue-600 mb-4">🎮 Как играть?</h2>
+                <div class="text-lg text-gray-700 space-y-4">
+                    <p>Читай фразу на карточке.</p>
+                    <p class="flex items-center justify-center gap-2">
+                        Свайпни <b class="text-green-500">ВПРАВО ➡️</b> если она написана <b>правильно</b>.
+                    </p>
+                    <p class="flex items-center justify-center gap-2">
+                        Свайпни <b class="text-red-500">ВЛЕВО ⬅️</b> если там есть <b>ошибка</b>.
+                    </p>
+                    <p class="text-sm text-gray-500 mt-4">(Можно тянуть мышкой или пальцем)</p>
+                </div>
+                <button id="btn-close-instructions" class="mt-6 w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 rounded-xl transition-colors text-xl">
+                    Понятно!
+                </button>
+            </div>
+        </div>
+
+        <!-- ОКНО НЕПРАВИЛЬНОГО ОТВЕТА -->
+        <div id="wrong-modal" class="modal-overlay hidden z-[60]">
+            <div class="bg-red-50 p-8 rounded-3xl w-10/12 text-center shadow-2xl border-4 border-red-400">
+                <div class="text-6xl mb-4">💔</div>
+                <h2 class="text-3xl font-black text-red-600 mb-2">Ой, ошибка!</h2>
+                <p id="wrong-explanation" class="text-xl text-gray-800 font-bold mb-6">Тут будет объяснение</p>
+                <button id="btn-continue" class="w-full bg-red-500 hover:bg-red-600 text-white font-bold py-3 rounded-xl transition-colors text-xl shadow-lg">
+                    Продолжить
+                </button>
+            </div>
+        </div>
+
+        <!-- ЭКРАН ЗАВЕРШЕНИЯ -->
+        <div id="end-screen" class="absolute inset-0 bg-white z-40 hidden flex-col items-center justify-center p-8 text-center">
+            <h1 id="end-title" class="text-5xl font-black text-blue-600 mb-2">Игра окончена!</h1>
+            <p id="end-score-text" class="text-2xl text-gray-600 font-bold mb-6">Твой результат: <span id="final-score" class="text-blue-500 text-4xl">0</span> из 20</p>
+            
+            <div id="end-grade-container" class="bg-gray-100 p-6 rounded-3xl mb-6 border-4 border-gray-200 w-full max-w-md">
+                <p class="text-xl text-gray-500 font-bold">Твоя оценка:</p>
+                <p id="final-grade" class="text-8xl font-black mt-2">5</p>
+            </div>
+
+            <!-- СЕКРЕТНАЯ КНОПКА (только для оценки 5) -->
+            <button id="btn-secret" class="hidden bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white font-black text-xl py-4 px-8 rounded-full shadow-xl mb-4 transform hover:scale-105 transition-all animate-bounce">
+                ✨ Показать СЕКРЕТНОЕ СЛОВО ✨
+            </button>
+            <p id="secret-word" class="hidden text-3xl font-black text-purple-600 mb-6 bg-purple-100 px-6 py-2 rounded-2xl border-2 border-purple-300">
+                Bread - Хлеб 🍞
+            </p>
+
+            <div id="end-buttons-container" class="flex gap-4 w-full max-w-md">
+                <button id="btn-criteria" class="flex-1 bg-yellow-400 hover:bg-yellow-500 text-yellow-900 font-bold py-3 rounded-xl transition-colors">
+                    📋 Критерии оценки
+                </button>
+                <button id="btn-restart" class="flex-1 bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 rounded-xl transition-colors">
+                    🔄 Играть снова
+                </button>
+            </div>
+        </div>
+
+        <!-- ОКНО КРИТЕРИЕВ ОЦЕНКИ -->
+        <div id="criteria-modal" class="modal-overlay hidden z-[70]">
+            <div class="bg-white p-8 rounded-3xl w-10/12 shadow-2xl">
+                <h2 class="text-2xl font-black text-gray-800 mb-4 border-b pb-2">📋 Критерии оценки:</h2>
+                <ul class="space-y-3 text-lg font-bold">
+                    <li class="text-green-600">«5» — 17-20 баллов (85-100%)</li>
+                    <li class="text-blue-600">«4» — 14-16 баллов (70-84%)</li>
+                    <li class="text-yellow-600">«3» — 10-13 баллов (50-69%)</li>
+                    <li class="text-red-500">«2» — 0-9 баллов (менее 50%)</li>
+                </ul>
+                <button id="btn-close-criteria" class="mt-6 w-full bg-gray-200 hover:bg-gray-300 text-gray-800 font-bold py-3 rounded-xl transition-colors">
+                    Закрыть
+                </button>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<script>
+// --- ДАННЫЕ ИГРЫ (Карточки) ---
+const cardData = [
+    { text: "The boy's dog", trans: "(Собака мальчика)", isCorrect: true, emoji: "👦🐶", explain: "Все верно! К слову boy в единственном числе добавляется 's" },
+    { text: "The girls doll", trans: "(Кукла девочки)", isCorrect: false, emoji: "👧🎎", explain: "Пропущен апостроф! Правильно: The girl's doll. Мы должны добавить 's." },
+    { text: "My mom's bag", trans: "(Сумка моей мамы)", isCorrect: true, emoji: "👩👜", explain: "Верно! Mom - единственное число, добавлено 's." },
+    { text: "The cats's paws", trans: "(Лапы котов)", isCorrect: false, emoji: "🐈🐾", explain: "Ошибка! Слово во множественном числе (cats). Правильно добавлять только апостроф: The cats' paws." },
+    { text: "Tom's pen", trans: "(Ручка Тома)", isCorrect: true, emoji: "👦🖊️", explain: "Абсолютно верно! Tom's pen." },
+    { text: "Dogs bone", trans: "(Кость собаки)", isCorrect: false, emoji: "🐕🦴", explain: "Где же апостроф? Правильно: Dog's bone." },
+    { text: "Anna's book", trans: "(Книга Анны)", isCorrect: true, emoji: "👧📖", explain: "Верно! Имя собственное + 's." },
+    { text: "My dad's car", trans: "(Машина моего папы)", isCorrect: true, emoji: "👨🚗", explain: "Отлично! Dad's car - всё правильно." },
+    { text: "Birds's nest", trans: "(Гнездо птиц)", isCorrect: false, emoji: "🐦🪹", explain: "Птицы во множественном числе - birds. Правильно добавлять ТОЛЬКО апостроф: Birds' nest." },
+    { text: "The teacher's desk", trans: "(Стол учителя)", isCorrect: true, emoji: "👩‍🏫🏫", explain: "Правильно! Учитель один, добавляем 's." },
+    { text: "The children's room", trans: "(Детская комната)", isCorrect: true, emoji: "👧👦🧸", explain: "Верно! Слово children (дети) - множественное число, но не кончается на 's'. Поэтому мы добавляем 's." },
+    { text: "Womens bags", trans: "(Женские сумки)", isCorrect: false, emoji: "👩👜", explain: "Ошибка! Women - это множественное число, не оканчивающееся на 's'. Нужно добавить 's: Women's bags." },
+    { text: "My sister's dress", trans: "(Платье моей сестры)", isCorrect: true, emoji: "👧👗", explain: "Всё правильно! Сестра одна, значит добавляем 's." },
+    { text: "The lions's roar", trans: "(Рык львов)", isCorrect: false, emoji: "🦁🗣️", explain: "Ошибка! Львы (lions) уже кончаются на -s, значит нужно добавить только апостроф: The lions' roar." },
+    { text: "Mary's bike", trans: "(Велосипед Мэри)", isCorrect: true, emoji: "👧🚲", explain: "Отлично! Имя собственное, всё по правилам." },
+    { text: "The students' books", trans: "(Книги студентов)", isCorrect: true, emoji: "👨‍🎓📚", explain: "Верно! Студентов много (students), поэтому мы просто добавляем апостроф в конце." },
+    { text: "Mice's tails", trans: "(Хвосты мышей)", isCorrect: true, emoji: "🐭〰️", explain: "Идеально! Слово mice (мыши) - исключение. Оно не кончается на -s, поэтому добавляем 's." },
+    { text: "Dogs's toys", trans: "(Игрушки собак)", isCorrect: false, emoji: "🐕🎾", explain: "Неправильно! Собак много (dogs). Нельзя шипеть 's's! Правильно: Dogs' toys." },
+    { text: "The men's shoes", trans: "(Мужская обувь)", isCorrect: true, emoji: "👨👞", explain: "Верно! Men (мужчины) не кончается на -s, поэтому смело добавляем 's." },
+    { text: "A girls's hat", trans: "(Шляпа девочки)", isCorrect: false, emoji: "👧👒", explain: "Ошибка! Девочка одна (girl). Правильно будет: A girl's hat." }
+];
+
+// Перемешивание массива
+function shuffle(array) {
+    let currentIndex = array.length, randomIndex;
+    while (currentIndex !== 0) {
+        randomIndex = Math.floor(Math.random() * currentIndex);
+        currentIndex--;
+        [array[currentIndex], array[randomIndex]] = [array[randomIndex], array[currentIndex]];
+    }
+    return array;
+}
+
+// --- ПЕРЕМЕННЫЕ ИГРЫ ---
+let score = 0;
+let cards = [];
+let theoryRead = false;
+let gameActive = false;
+let currentCardElement = null;
+
+// Аудио
+const audioBgm = document.getElementById('audio-bgm');
+const audioRight = document.getElementById('audio-right');
+const audioWrong = document.getElementById('audio-wrong');
+const volumeSlider = document.getElementById('volume-slider');
+
+volumeSlider.addEventListener('input', (e) => {
+    const vol = e.target.value;
+    audioBgm.volume = vol;
+    audioRight.volume = vol;
+    audioWrong.volume = vol;
+});
+// Установка начальной громкости
+audioBgm.volume = 0.5; audioRight.volume = 0.5; audioWrong.volume = 0.5;
+
+// --- ЗАЩИТА СКРОЛЛА СТРЕЛКАМИ ---
+window.addEventListener("keydown", function(e) {
+    // "Эй, я сам обрабатываю эти кнопки, не скролль страницу!"
+    if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight", "Space"].indexOf(e.code) > -1) {
+        e.preventDefault();
+    }
+}, false);
+
+// --- ИДЕАЛЬНОЕ МАСШТАБИРОВАНИЕ ---
+function scaleApp() {
+    const wrapper = document.getElementById('fullscreen-wrapper');
+    const app = document.getElementById('app-scaler');
+    
+    // Целевые размеры
+    const targetW = 800;
+    const targetH = 600;
+    
+    // Текущие размеры окна
+    const winW = wrapper.clientWidth;
+    const winH = wrapper.clientHeight;
+    
+    // Вычисляем масштаб по ширине и высоте, берем минимальный, чтобы вместилось всё
+    const scaleW = winW / targetW;
+    const scaleH = winH / targetH;
+    let scale = Math.min(scaleW, scaleH);
+    
+    // Небольшой отступ, чтобы не прилипало к краям
+    scale = scale * 0.98;
+
+    app.style.transform = `scale(${scale})`;
+}
+
+window.addEventListener('resize', scaleApp);
+scaleApp(); // Вызов при старте
+
+// Полноэкранный режим
+document.getElementById('btn-fullscreen').addEventListener('click', () => {
+    if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(err => {
+            console.log(`Error attempting to enable fullscreen: ${err.message}`);
+        });
+    } else {
+        document.exitFullscreen();
+    }
+});
+
+// --- ЛОГИКА МЕНЮ ---
+const btnTheory = document.getElementById('btn-theory');
+const btnStart = document.getElementById('btn-start');
+const theoryModal = document.getElementById('theory-modal');
+const btnCloseTheory = document.getElementById('btn-close-theory');
+
+btnTheory.addEventListener('click', () => {
+    theoryModal.classList.remove('hidden');
+});
+
+btnCloseTheory.addEventListener('click', () => {
+    theoryModal.classList.add('hidden');
+    theoryRead = true;
+    
+    // Разблокировка кнопки старт
+    btnStart.classList.remove('bg-gray-400', 'text-gray-200', 'cursor-not-allowed', 'border-gray-300');
+    btnStart.classList.add('bg-green-500', 'hover:bg-green-600', 'text-white', 'border-green-400', 'animate-bounce');
+    btnStart.innerHTML = '▶️ Начать игру!';
+    document.getElementById('start-hint').classList.add('hidden');
+});
+
+btnStart.addEventListener('click', () => {
+    if(!theoryRead) return;
+    document.getElementById('main-menu').classList.add('hidden');
+    document.getElementById('game-screen').classList.remove('hidden');
+    
+    // Включаем фоновую музыку
+    audioBgm.play().catch(e => console.log("Audio play prevented by browser"));
+    
+    startGame();
+});
+
+// Инструкции
+document.getElementById('btn-instructions').addEventListener('click', () => {
+    document.getElementById('instructions-modal').classList.remove('hidden');
+});
+document.getElementById('btn-close-instructions').addEventListener('click', () => {
+    document.getElementById('instructions-modal').classList.add('hidden');
+});
+
+// --- ЛОГИКА СВАЙПОВ (TINDER CARDS) ---
+const cardStack = document.getElementById('card-stack');
+let shuffledData = [];
+
+function startGame() {
+    score = 0;
+    updateScoreText();
+    shuffledData = shuffle([...cardData]); // Копируем и перемешиваем
+    cardStack.innerHTML = '';
+    
+    // Рендерим карточки в обратном порядке, чтобы первая была сверху
+    for (let i = shuffledData.length - 1; i >= 0; i--) {
+        createCard(shuffledData[i], i);
+    }
+    
+    initTopCard();
+}
+
+function createCard(data, index) {
+    const card = document.createElement('div');
+    card.className = 'swipe-card';
+    card.dataset.index = index;
+    card.style.zIndex = index;
+    
+    card.innerHTML = `
+        <div class="stamp stamp-wrong">ОШИБКА</div>
+        <div class="stamp stamp-correct">ВЕРНО</div>
+        <div class="card-emoji">${data.emoji}</div>
+        <div class="card-text">${data.text}</div>
+        <div class="card-translation">${data.trans}</div>
+    `;
+    cardStack.appendChild(card);
+}
+
+function initTopCard() {
+    const allCards = document.querySelectorAll('.swipe-card:not(.swiped)');
+    if (allCards.length === 0) {
+        endGame();
+        return;
+    }
+    
+    // Находим верхнюю
+    let topZ = -1;
+    currentCardElement = null;
+    allCards.forEach(c => {
+        if(parseInt(c.style.zIndex) > topZ) {
+            topZ = parseInt(c.style.zIndex);
+            currentCardElement = c;
+        }
+    });
+
+    if(currentCardElement) {
+        addDragListeners(currentCardElement);
+    }
+}
+
+// Переменные для свайпа
+let isDragging = false;
+let startX = 0, currentX = 0;
+const SWIPE_THRESHOLD = 120; // Пикселей для подтверждения свайпа
+
+function addDragListeners(card) {
+    // Мышь
+    card.addEventListener('mousedown', dragStart);
+    // Сенсор
+    card.addEventListener('touchstart', dragStart, {passive: false});
+}
+
+function removeDragListeners(card) {
+    card.removeEventListener('mousedown', dragStart);
+    card.removeEventListener('touchstart', dragStart);
+}
+
+function dragStart(e) {
+    if(e.target.closest('.modal-overlay:not(.hidden)')) return; // Блокируем, если открыто окно
+    if(e.type === 'touchstart') e.preventDefault(); // Убираем скролл экрана
+    
+    isDragging = true;
+    startX = e.type === 'mousedown' ? e.clientX : e.touches[0].clientX;
+    currentCardElement.classList.add('dragging');
+
+    document.addEventListener('mousemove', dragMove);
+    document.addEventListener('touchmove', dragMove, {passive: false});
+    document.addEventListener('mouseup', dragEnd);
+    document.addEventListener('touchend', dragEnd);
+}
+
+function dragMove(e) {
+    if (!isDragging) return;
+    if(e.type === 'touchmove') e.preventDefault();
+
+    const clientX = e.type === 'mousemove' ? e.clientX : e.touches[0].clientX;
+    currentX = clientX - startX;
+    
+    // Ограничиваем угол поворота
+    const rotate = currentX * 0.1;
+    
+    currentCardElement.style.transform = `translateX(${currentX}px) rotate(${rotate}deg)`;
+
+    // Показываем печати "Верно/Ошибка" в зависимости от направления
+    const stampCorrect = currentCardElement.querySelector('.stamp-correct');
+    const stampWrong = currentCardElement.querySelector('.stamp-wrong');
+    
+    if (currentX > 0) {
+        stampCorrect.style.opacity = Math.min(currentX / SWIPE_THRESHOLD, 1);
+        stampWrong.style.opacity = 0;
+        // Зеленая рамка
+        currentCardElement.style.borderColor = `rgba(74, 222, 128, ${Math.min(currentX / SWIPE_THRESHOLD, 1)})`;
+    } else {
+        stampWrong.style.opacity = Math.min(Math.abs(currentX) / SWIPE_THRESHOLD, 1);
+        stampCorrect.style.opacity = 0;
+        // Красная рамка
+        currentCardElement.style.borderColor = `rgba(248, 113, 113, ${Math.min(Math.abs(currentX) / SWIPE_THRESHOLD, 1)})`;
+    }
+}
+
+function dragEnd(e) {
+    if (!isDragging) return;
+    isDragging = false;
+    currentCardElement.classList.remove('dragging');
+
+    document.removeEventListener('mousemove', dragMove);
+    document.removeEventListener('touchmove', dragMove);
+    document.removeEventListener('mouseup', dragEnd);
+    document.removeEventListener('touchend', dragEnd);
+
+    if (currentX > SWIPE_THRESHOLD) {
+        handleSwipe('right');
+    } else if (currentX < -SWIPE_THRESHOLD) {
+        handleSwipe('left');
+    } else {
+        // Возврат на место
+        currentCardElement.style.transform = 'translate(0px, 0px) rotate(0deg)';
+        currentCardElement.style.borderColor = 'white';
+        currentCardElement.querySelector('.stamp-correct').style.opacity = 0;
+        currentCardElement.querySelector('.stamp-wrong').style.opacity = 0;
+    }
+    
+    currentX = 0;
+}
+
+function handleSwipe(direction) {
+    removeDragListeners(currentCardElement);
+    
+    const isRightSwipe = direction === 'right'; // Игрок думает что ПРАВИЛЬНО
+    const cardDataIndex = currentCardElement.dataset.index;
+    const data = shuffledData[cardDataIndex];
+    const isActuallyCorrect = data.isCorrect;
+
+    // Анимация вылета карточки
+    const flyX = direction === 'right' ? window.innerWidth : -window.innerWidth;
+    currentCardElement.style.transform = `translateX(${flyX}px) rotate(${direction === 'right' ? 30 : -30}deg)`;
+    currentCardElement.classList.add('swiped');
+    
+    // Проверка правильности
+    if (isRightSwipe === isActuallyCorrect) {
+        // Успех
+        audioRight.currentTime = 0;
+        audioRight.play();
+        score++;
+        updateScoreText();
+        setTimeout(initTopCard, 300); // Берем следующую
+    } else {
+        // Ошибка
+        audioWrong.currentTime = 0;
+        audioWrong.play();
+        
+        // Показываем окно объяснения
+        document.getElementById('wrong-explanation').innerText = data.explain;
+        document.getElementById('wrong-modal').classList.remove('hidden');
+    }
+}
+
+// Продолжить после ошибки
+document.getElementById('btn-continue').addEventListener('click', () => {
+    document.getElementById('wrong-modal').classList.add('hidden');
+    initTopCard();
+});
+
+function updateScoreText() {
+    document.getElementById('score-display').innerText = score;
+}
+
+// --- ЛОГИКА ЗАВЕРШЕНИЯ ИГРЫ И ОЦЕНКИ ---
+function endGame() {
+    document.getElementById('game-screen').classList.add('hidden');
+    document.getElementById('end-screen').classList.remove('hidden');
+    document.getElementById('end-screen').classList.add('flex');
+    
+    document.getElementById('final-score').innerText = score;
+    
+    // Расчет оценки
+    // 5: 17-20
+    // 4: 14-16
+    // 3: 10-13
+    // 2: 0-9
+    let grade = 2;
+    let gradeColor = "text-red-500";
+    
+    if(score >= 17) { grade = 5; gradeColor = "text-green-500"; }
+    else if(score >= 14) { grade = 4; gradeColor = "text-blue-500"; }
+    else if(score >= 10) { grade = 3; gradeColor = "text-yellow-500"; }
+
+    const gradeEl = document.getElementById('final-grade');
+    gradeEl.innerText = grade;
+    gradeEl.className = `text-8xl font-black mt-2 ${gradeColor}`;
+
+    // Секретное слово
+    const btnSecret = document.getElementById('btn-secret');
+    const wordSecret = document.getElementById('secret-word');
+    
+    if (grade === 5) {
+        btnSecret.classList.remove('hidden');
+        wordSecret.classList.add('hidden'); // прячем само слово, пока не нажмут
+    } else {
+        btnSecret.classList.add('hidden');
+        wordSecret.classList.add('hidden');
+    }
+}
+
+// Кнопка секрета
+document.getElementById('btn-secret').addEventListener('click', () => {
+    document.getElementById('btn-secret').classList.add('hidden');
+    document.getElementById('secret-word').classList.remove('hidden');
+});
+
+// Критерии
+document.getElementById('btn-criteria').addEventListener('click', () => {
+    document.getElementById('criteria-modal').classList.remove('hidden');
+});
+document.getElementById('btn-close-criteria').addEventListener('click', () => {
+    document.getElementById('criteria-modal').classList.add('hidden');
+});
+
+// Рестарт
+document.getElementById('btn-restart').addEventListener('click', () => {
+    document.getElementById('end-screen').classList.add('hidden');
+    document.getElementById('end-screen').classList.remove('flex');
+    document.getElementById('game-screen').classList.remove('hidden');
+    startGame();
+});
+
+</script>
+</body>
+</html>
